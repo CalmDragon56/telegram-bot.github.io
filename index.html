@@ -1,0 +1,2134 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Daily Timeline Planner</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg-primary: var(--tg-theme-bg-color, #ffffff);
+      --bg-secondary: var(--tg-theme-secondary-bg-color, #f4f4f5);
+      --text-normal: var(--tg-theme-text-color, #18181b);
+      --text-muted: var(--tg-theme-hint-color, #71717a);
+      --accent: var(--tg-theme-button-color, #3b82f6);
+      --accent-text: var(--tg-theme-button-text-color, #ffffff);
+      --border: color-mix(in srgb, var(--text-muted) 22%, transparent);
+      --border-soft: color-mix(in srgb, var(--text-muted) 10%, transparent);
+      --now-color: #e5484d;
+      --task-dot: #f2814b;
+      --gutter: 44px;
+      --hh: 58px;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0;
+      height: 100vh;
+      height: var(--tg-viewport-height, 100dvh);
+      overflow: hidden;
+      overscroll-behavior: none;
+      overscroll-behavior-y: none;
+      background: var(--bg-primary); color: var(--text-normal);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 14px; user-select: none; -webkit-user-select: none;
+    }
+
+    .app { display: flex; flex-direction: column; height: 100%; overscroll-behavior: none; }
+
+    /* Верхняя панель */
+    .top { padding: 8px 12px 6px; flex: none; background: var(--bg-primary); z-index: 20; position: relative; touch-action: none; }
+    .header-row-1 {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      margin-bottom: 8px;
+    }
+    .title-left {
+      display: flex; align-items: center; gap: 6px; min-width: 0;
+    }
+    .title-trigger {
+      display: inline-flex; align-items: center; gap: 5px; cursor: pointer;
+      padding: 2px 4px 2px 0; border-radius: 8px; min-width: 0;
+    }
+    .title-trigger:active { opacity: 0.7; }
+    .title { font-size: 19px; font-weight: 700; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .title-chev { font-size: 13px; color: var(--text-muted); transition: transform 0.15s; flex: none; }
+    .title-trigger.open .title-chev { transform: rotate(180deg); }
+    .gear-btn {
+      width: 28px; height: 28px; border-radius: 50%; border: 0;
+      background: var(--bg-secondary); color: var(--text-muted);
+      display: inline-flex; align-items: center; justify-content: center;
+      cursor: pointer; flex: none; padding: 0;
+    }
+    .gear-btn:active { opacity: 0.7; color: var(--text-normal); }
+    .gear-btn svg { width: 15px; height: 15px; display: block; }
+    .subtitle { font-size: 13px; color: var(--text-muted); text-transform: capitalize; white-space: nowrap; flex: none; }
+
+    .header-row-2 {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    }
+    .nav-group { display: flex; align-items: center; gap: 4px; flex: none; }
+    .btn {
+      background: var(--bg-secondary); border: 0; color: var(--text-normal);
+      border-radius: 999px; height: 30px; padding: 0 11px; font-size: 12px; font-weight: 600;
+      cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .btn-icon { width: 30px; padding: 0; font-size: 15px; }
+    .btn:active { opacity: 0.7; }
+
+    .seg { display: inline-flex; background: var(--bg-secondary); border-radius: 999px; padding: 2px; flex: none; }
+    .seg-btn {
+      background: transparent; border: 0; border-radius: 999px; height: 26px; padding: 0 10px;
+      font-size: 12px; color: var(--text-muted); cursor: pointer; font-weight: 500; white-space: nowrap;
+    }
+    .seg-btn.active { background: var(--text-normal); color: var(--bg-primary); font-weight: 600; }
+
+    /* Мини-календарь */
+    .cal-overlay {
+      position: fixed; inset: 0; z-index: 40; display: none; touch-action: none;
+    }
+    .cal-overlay.open { display: block; }
+    .cal-pop {
+      position: fixed; top: 44px; left: 12px; width: 292px; max-width: calc(100vw - 24px);
+      background: var(--bg-primary); border: 1px solid var(--border);
+      border-radius: 16px; padding: 12px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.32); z-index: 41;
+    }
+    .cal-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 8px;
+    }
+    .cal-title { font-weight: 700; font-size: 14px; text-transform: capitalize; }
+    .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+    .cal-dow { text-align: center; font-size: 11px; color: var(--text-muted); padding: 4px 0; text-transform: capitalize; }
+    .cal-day {
+      position: relative; height: 36px; border: 0; border-radius: 50%;
+      background: transparent; color: var(--text-normal); font-size: 13px; font-weight: 500;
+      cursor: pointer; display: flex; align-items: center; justify-content: center;
+      font-variant-numeric: tabular-nums;
+    }
+    .cal-day:active { background: var(--bg-secondary); }
+    .cal-day.out { color: var(--text-muted); opacity: 0.45; }
+    .cal-day.today { color: var(--now-color); font-weight: 700; }
+    .cal-day.selected { background: var(--text-normal); color: var(--bg-primary); font-weight: 700; }
+    .cal-dots {
+      position: absolute; bottom: 4px; left: 0; right: 0;
+      display: flex; justify-content: center; gap: 3px; pointer-events: none;
+    }
+    .cal-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--accent); }
+    .cal-dot.task { background: var(--task-dot); }
+    .cal-dot.task.done { background: transparent; box-shadow: inset 0 0 0 1px var(--task-dot); }
+    .cal-foot { display: flex; justify-content: center; margin-top: 8px; }
+
+    /* Полоса дней недели */
+    .strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin-top: 8px; }
+    .chip { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 0; border-radius: 10px; cursor: pointer; }
+    .chip-dow { font-size: 11px; color: var(--text-muted); text-transform: capitalize; }
+    .chip-num {
+      width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center;
+      justify-content: center; font-weight: 600; font-size: 13px;
+    }
+    .chip.today .chip-num { color: var(--now-color); }
+    .chip.selected .chip-num { background: var(--text-normal); color: var(--bg-primary); }
+    .dots { display: flex; gap: 3px; height: 5px; }
+    .dot { width: 5px; height: 5px; border-radius: 50%; }
+
+    /* Таймлайн */
+    .scroll {
+      flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden;
+      border-top: 1px solid var(--border); position: relative;
+      overscroll-behavior: contain; overscroll-behavior-y: contain;
+      -webkit-overflow-scrolling: touch;
+    }
+    .scroll.is-locked { overflow: hidden; touch-action: none; }
+    .row { display: grid; grid-template-columns: var(--gutter) repeat(var(--cols, 1), minmax(0, 1fr)); }
+    .head {
+      position: sticky; top: 0; z-index: 15; background: var(--bg-primary);
+      border-bottom: 1px solid var(--border);
+    }
+    .wh { text-align: center; padding: 5px 0; border-left: 1px solid var(--border); cursor: pointer; }
+    .wh-dow { font-size: 11px; color: var(--text-muted); text-transform: capitalize; }
+    .wh-num { font-size: 14px; font-weight: 700; }
+    .wh.today .wh-num { color: var(--now-color); }
+
+    .ncell { border-left: 1px solid var(--border); padding: 3px; display: flex; flex-direction: column; gap: 2px; }
+    .nchip {
+      border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 600;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
+    }
+
+    .hours { position: relative; }
+    .hour {
+      position: absolute; right: 6px; transform: translateY(-50%);
+      font-size: 10px; color: var(--text-muted); font-variant-numeric: tabular-nums;
+    }
+    .hour.first { transform: translateY(2px); }
+
+    .col {
+      position: relative; border-left: 1px solid var(--border);
+      touch-action: pan-y;
+      background-image:
+        linear-gradient(to bottom, var(--border-soft) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--border) 1px, transparent 1px);
+      background-size: 100% calc(var(--hh) / 2), 100% var(--hh);
+    }
+    .col.today { background-color: color-mix(in srgb, var(--accent) 4%, transparent); }
+
+    /* События и ручки растягивания */
+    .event {
+      position: absolute; border-radius: 10px; padding: 5px 7px;
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,0.12), 0 1px 3px rgba(0,0,0,0.22);
+      cursor: grab; z-index: 2; touch-action: pan-y;
+      display: flex; flex-direction: column; gap: 1px;
+      transition: box-shadow 0.15s, transform 0.12s, opacity 0.12s;
+    }
+    .event.is-dragging {
+      z-index: 30; cursor: grabbing; opacity: 0.95; transform: scale(1.015);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+      transition: none;
+    }
+    .event.short { flex-direction: row; align-items: center; gap: 6px; padding: 2px 7px; }
+    .ev-body { overflow: hidden; height: 100%; display: flex; flex-direction: column; pointer-events: none; }
+    .event.short .ev-body { flex-direction: row; align-items: center; gap: 6px; }
+    .ev-title { font-weight: 700; font-size: 12px; line-height: 1.2; word-break: break-word; }
+    .ev-time { font-size: 10.5px; opacity: 0.92; font-variant-numeric: tabular-nums; white-space: nowrap; display: flex; align-items: center; gap: 4px; }
+    .ev-rem { font-size: 9.5px; opacity: 0.9; }
+    .ev-note { font-size: 10.5px; opacity: 0.85; margin-top: 2px; white-space: pre-line; overflow: hidden; }
+
+    /* Ручки верхней и нижней границы события */
+    .grip {
+      position: absolute; left: 50%; width: 64px; margin-left: -32px; height: 18px;
+      z-index: 4; cursor: ns-resize; touch-action: none;
+    }
+    .grip.top { top: -7px; }
+    .grip.bottom { bottom: -7px; }
+    .grip::after {
+      content: ""; position: absolute; left: 50%; width: 24px; height: 3px; margin-left: -12px;
+      border-radius: 2px; background: currentColor; opacity: 0.45;
+    }
+    .grip.top::after { top: 9px; }
+    .grip.bottom::after { bottom: 9px; }
+    .event.compact .grip { width: 34px; margin-left: -17px; }
+
+    /* Предпросмотр нового события при зажатии и оттягивании пальцем */
+    .event.creating-ghost {
+      z-index: 25; pointer-events: none; opacity: 0.88;
+      border: 2px dashed rgba(255,255,255,0.75);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+      transition: none;
+    }
+
+    /* Выбор дней недели для повторения события */
+    .dow-picker {
+      display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 2px;
+    }
+    .dow-pill {
+      height: 36px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--bg-secondary); color: var(--text-normal);
+      font-size: 12px; font-weight: 600; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      text-transform: capitalize; transition: background 0.12s, color 0.12s, border-color 0.12s;
+    }
+    .dow-pill.on {
+      background: var(--accent); color: var(--accent-text); border-color: var(--accent);
+    }
+    .dow-pill:active { opacity: 0.75; }
+
+    /* Подсказка времени при перетаскивании/растягивании */
+    .drag-tip {
+      position: absolute; left: 50%; top: -30px; transform: translateX(-50%);
+      background: var(--bg-primary); color: var(--text-normal);
+      border: 1px solid var(--border); border-radius: 8px;
+      padding: 3px 8px; font-size: 11px; font-weight: 700; white-space: nowrap;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.28); z-index: 40; pointer-events: none;
+      font-variant-numeric: tabular-nums;
+    }
+    .drag-tip.below { top: auto; bottom: -30px; }
+
+    .now-line {
+      position: absolute; left: 0; right: 0; height: 2px; background: var(--now-color); z-index: 10; pointer-events: none;
+    }
+    .now-line::before {
+      content: ""; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px;
+      border-radius: 50%; background: var(--now-color);
+    }
+
+    /* Панель задач */
+    .task-panel {
+      flex: 0 0 auto; max-height: 38%; overflow-y: auto;
+      overscroll-behavior: contain; overscroll-behavior-y: contain;
+      border-top: 1px solid var(--border);
+      padding: 10px 12px calc(54px + env(safe-area-inset-bottom, 0px));
+      background: var(--bg-primary);
+    }
+    .task-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+    .task-heading { font-weight: 700; font-size: 15px; }
+    .task-actions { display: flex; gap: 8px; align-items: center; flex: none; }
+    .fab {
+      width: 34px; height: 34px; border-radius: 50%; border: 0;
+      background: var(--accent); color: var(--accent-text);
+      font-size: 20px; line-height: 1; display: flex; align-items: center; justify-content: center; cursor: pointer;
+    }
+    .task-list-box { margin-top: 8px; }
+    .task-list-title {
+      font-weight: 600; font-size: 13px; color: var(--text-muted); margin: 4px 0;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .list-title-edit {
+      display: inline-flex; align-items: center; gap: 5px; min-width: 0;
+      cursor: pointer; padding: 2px 4px; margin-left: -4px; border-radius: 6px;
+    }
+    .list-title-edit:active { background: var(--bg-secondary); }
+    .list-title-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .list-edit-ico { font-size: 11px; opacity: 0.7; flex: none; }
+    .list-controls { display: flex; align-items: center; gap: 10px; flex: none; }
+    .list-btn-add { cursor: pointer; color: var(--accent); font-weight: 600; font-size: 12px; }
+    .list-btn-del {
+      background: transparent; border: 0; color: var(--text-muted); font-size: 15px;
+      padding: 2px 4px; cursor: pointer; line-height: 1;
+    }
+    .list-btn-del:active { color: #e5484d; }
+
+    .task-row {
+      display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-radius: 8px;
+    }
+    .task-row:active { background: var(--bg-secondary); }
+    .task-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
+    .task-text { flex: 1; font-size: 14px; word-break: break-word; cursor: pointer; padding: 2px 0; }
+    .task-row.done .task-text { text-decoration: line-through; color: var(--text-muted); }
+    .task-del { background: transparent; border: 0; color: var(--text-muted); font-size: 18px; padding: 0 6px; cursor: pointer; }
+    .week-tasks { display: flex; flex-wrap: wrap; gap: 6px; }
+    .week-chip { background: var(--bg-secondary); padding: 5px 10px; border-radius: 999px; font-size: 12px; cursor: pointer; }
+
+    /* Модальные окна */
+    .backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 50;
+      display: none; align-items: flex-end; justify-content: center;
+      overscroll-behavior: none; touch-action: none;
+    }
+    .backdrop.open { display: flex; }
+    .sheet {
+      width: 100%; max-width: 500px; background: var(--bg-primary);
+      border-radius: 18px 18px 0 0;
+      padding: 16px 16px calc(60px + env(safe-area-inset-bottom, 0px));
+      max-height: 90vh; overflow-y: auto;
+      overscroll-behavior: contain; overscroll-behavior-y: contain;
+      touch-action: pan-y;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .sheet-title { font-size: 17px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; }
+    .field { display: flex; flex-direction: column; min-width: 0; }
+    .label { font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; margin-bottom: 4px; letter-spacing: 0.03em; }
+    .input, .select, .textarea {
+      width: 100%; max-width: 100%; min-width: 0;
+      min-height: 40px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--bg-secondary); color: var(--text-normal); font-size: 15px; font-family: inherit;
+      -webkit-appearance: none; appearance: none;
+    }
+    .textarea { min-height: 76px; resize: vertical; }
+    .grid-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+
+    /* Настройки */
+    .set-card {
+      background: var(--bg-secondary); border-radius: 12px; padding: 12px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .set-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .set-row-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .set-row-title { font-size: 14px; font-weight: 600; }
+    .set-row-sub { font-size: 12px; color: var(--text-muted); line-height: 1.3; }
+    .set-switch { width: 19px; height: 19px; accent-color: var(--accent); flex: none; }
+    .files-btn {
+      width: 100%; height: 42px; border-radius: 10px; font-size: 14px; font-weight: 600;
+      justify-content: center;
+    }
+    .files-status {
+      font-size: 12px; color: var(--text-muted); text-align: center; line-height: 1.35;
+    }
+
+    /* Выбор цвета */
+    .swatches { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; padding: 2px 0; }
+    .swatch { width: 30px; height: 30px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; flex: none; }
+    .swatch.on { outline: 2px solid var(--text-normal); outline-offset: 2px; }
+    .color-picker-wrap {
+      position: relative; width: 30px; height: 30px; border-radius: 50%; flex: none;
+      background: conic-gradient(from 0deg, #ff4d4d, #ffa64d, #ffff4d, #4dff4d, #4dffff, #4d4dff, #ff4dff, #ff4d4d);
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; box-shadow: inset 0 0 0 1px rgba(0,0,0,0.18);
+    }
+    .color-picker-wrap.on { outline: 2px solid var(--text-normal); outline-offset: 2px; }
+    .color-picker-inner {
+      width: 20px; height: 20px; border-radius: 50%;
+      background: var(--bg-primary); color: var(--text-normal);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 15px; font-weight: 700; line-height: 1; pointer-events: none;
+    }
+    .color-picker-wrap.on .color-picker-inner { background: var(--picked-color, transparent); color: transparent; }
+    .color-input-native {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      opacity: 0; cursor: pointer; border: 0; padding: 0;
+    }
+    .color-hex-tag {
+      font-size: 12px; font-weight: 600; color: var(--text-muted);
+      font-variant-numeric: tabular-nums; margin-left: 2px;
+    }
+
+    .sheet-btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px; }
+    .sheet-btns .btn { height: 38px; padding: 0 16px; font-size: 14px; }
+    .btn-primary { background: var(--accent); color: var(--accent-text); }
+    .btn-danger { background: #e5484d; color: #fff; margin-right: auto; }
+  </style>
+</head>
+<body>
+<div class="app" id="app"></div>
+<div class="cal-overlay" id="calOverlay"></div>
+<div class="backdrop" id="backdrop"></div>
+<input type="file" id="iosFileInput" accept=".json,application/json" style="display:none" />
+
+<script>
+(() => {
+  const tg = window.Telegram && window.Telegram.WebApp;
+
+  function lockTelegramVerticalSwipes() {
+    if (!tg) return;
+    try { tg.ready(); } catch {}
+    try { tg.expand(); } catch {}
+    if (typeof tg.disableVerticalSwipes === 'function') {
+      try { tg.disableVerticalSwipes(); } catch {}
+    }
+    if (typeof tg.enableClosingConfirmation === 'function') {
+      try { tg.enableClosingConfirmation(); } catch {}
+    }
+  }
+
+  lockTelegramVerticalSwipes();
+  if (tg && typeof tg.onEvent === 'function') {
+    tg.onEvent('viewportChanged', lockTelegramVerticalSwipes);
+  }
+
+  function preventTopPullClose(scrollEl) {
+    let startY = 0;
+    scrollEl.addEventListener('touchstart', e => {
+      if (e.touches.length === 1) startY = e.touches[0].clientY;
+    }, { passive: true });
+
+    scrollEl.addEventListener('touchmove', e => {
+      if (e.touches.length !== 1) return;
+      const dy = e.touches[0].clientY - startY;
+      if (scrollEl.scrollTop <= 0 && dy > 0 && e.cancelable) {
+        e.preventDefault();
+      }
+    }, { passive: false });
+  }
+
+  const PALETTE = [
+    { name: 'Отдых и быт', color: '#2f9e6b' },
+    { name: 'Учёба', color: '#f2814b' },
+    { name: 'Работа', color: '#5b93c9' },
+    { name: 'Важное', color: '#d9454f' },
+    { name: 'Личное', color: '#9a6fd6' },
+  ];
+
+  const REMINDER_PRESETS = [
+    { value: 'none', label: 'Без напоминания' },
+    { value: '0', label: 'В момент начала' },
+    { value: '5', label: 'За 5 минут' },
+    { value: '10', label: 'За 10 минут' },
+    { value: '15', label: 'За 15 минут' },
+    { value: '30', label: 'За 30 минут' },
+    { value: '60', label: 'За 1 час' },
+    { value: '120', label: 'За 2 часа' },
+    { value: 'custom', label: 'Своё время (мин)...' }
+  ];
+
+  const DEFAULT_SETTINGS = {
+    hourHeight: 58,
+    defaultDuration: 60,
+    stepMin: 5,
+    autoRollover: true,
+    haptics: true,
+    lastSyncAt: null
+  };
+
+  const getStepMin = () => {
+    const v = parseInt(state.settings?.stepMin, 10);
+    return (!Number.isNaN(v) && v >= 1 && v <= 120) ? v : 5;
+  };
+  const TAP_SLOP = 5;
+  const TOUCH_SLOP = 10;
+  const LONG_PRESS_MS = 240;
+
+  const pad2 = n => String(n).padStart(2, '0');
+  const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
+  const day0 = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const ymd = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  const parseYmd = s => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || '');
+    return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
+  };
+  const addDays = (d, n) => { const x = day0(d); x.setDate(x.getDate() + n); return x; };
+  const weekStart = d => { const x = day0(d); return addDays(x, -((x.getDay() + 6) % 7)); };
+  const hm = v => `${pad2(Math.floor(v / 60))}:${pad2(v % 60)}`;
+  const parseHM = s => {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(String(s || ''));
+    return m ? (+m[1] * 60 + +m[2]) : null;
+  };
+  const fmtDur = mins => {
+    const h = Math.floor(mins / 60), m = mins % 60;
+    if (!h) return `${m} мин`;
+    return `${h} ч${m ? ` ${m} мин` : ''}`;
+  };
+  const fmtRemShort = mins => {
+    if (mins === 0) return '0м';
+    if (mins % 60 === 0 && mins >= 60) return `${mins / 60}ч`;
+    return `${mins}м`;
+  };
+  const uid = () => 'id_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const contrast = hex => {
+    const m = /^#([0-9a-f]{6})$/i.exec(hex || '');
+    if (!m) return '#ffffff';
+    const [r, g, b] = [0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16));
+    return (0.299 * r + 0.587 * g + 0.114 * b) > 170 ? '#1b1b1b' : '#ffffff';
+  };
+  const dowShort = d => new Intl.DateTimeFormat('ru-RU', { weekday: 'short' }).format(d);
+  const dowLong = d => new Intl.DateTimeFormat('ru-RU', { weekday: 'long' }).format(d);
+  const dateLong = d => new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }).format(d).replace(/\s*г\.$/, '');
+  const monthYear = d => new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric' }).format(d).replace(/\s*г\.$/, '');
+  const esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+  function hapticImpact(style = 'light') {
+    if (state.settings?.haptics === false) return;
+    if (tg?.HapticFeedback) {
+      try { tg.HapticFeedback.impactOccurred(style); } catch {}
+    }
+  }
+
+  function hapticNotify(type = 'success') {
+    if (state.settings?.haptics === false) return;
+    if (tg?.HapticFeedback) {
+      try { tg.HapticFeedback.notificationOccurred(type); } catch {}
+    }
+  }
+
+  function syncRemindersWithBot(events) {
+    const chatId = tg?.initDataUnsafe?.user?.id || null;
+    fetch('/.netlify/functions/remind', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chatId,
+        tzOffset: new Date().getTimezoneOffset(),
+        events: (events || []).filter(e => e.start != null && e.remindBefore != null)
+      })
+    }).catch(() => {});
+  }
+
+  const Storage = {
+    async load() {
+      const fallback = () => {
+        try { return JSON.parse(localStorage.getItem('dtp_state') || 'null'); } catch { return null; }
+      };
+      if (tg && tg.CloudStorage && tg.isVersionAtLeast('6.9')) {
+        return new Promise(resolve => {
+          tg.CloudStorage.getItem('dtp_state', (err, val) => {
+            if (!err && val) {
+              try { return resolve(JSON.parse(val)); } catch {}
+            }
+            resolve(fallback());
+          });
+        });
+      }
+      return fallback();
+    },
+    async save(st) {
+      const clean = {
+        events: st.events,
+        tasks: st.tasks,
+        lastColor: st.lastColor,
+        settings: st.settings
+      };
+      const raw = JSON.stringify(clean);
+      localStorage.setItem('dtp_state', raw);
+      if (tg && tg.CloudStorage && tg.isVersionAtLeast('6.9') && raw.length < 4000) {
+        tg.CloudStorage.setItem('dtp_state', raw);
+      }
+      syncRemindersWithBot(st.events);
+    }
+  };
+
+  let state = {
+    events: [],
+    tasks: {},
+    lastColor: PALETTE[2].color,
+    settings: { ...DEFAULT_SETTINGS }
+  };
+
+  let ui = {
+    date: day0(new Date()),
+    mode: 'day',
+    scrollTop: null
+  };
+
+  let gesture = null;
+
+  const isoDow = d => ((d.getDay() + 6) % 7) + 1;
+
+  function eventsForDate(dateStr) {
+    const target = parseYmd(dateStr);
+    const out = [];
+    for (const ev of state.events) {
+      const exDates = Array.isArray(ev.exDates) ? ev.exDates : [];
+      if (exDates.includes(dateStr)) continue;
+      if (ev.date === dateStr) { out.push({ ...ev }); continue; }
+      if (!ev.repeat || ev.repeat === 'none' || dateStr < ev.date) continue;
+      const anchor = parseYmd(ev.date);
+      const diff = Math.round((target - anchor) / 86400000);
+      if (ev.repeat === 'daily') out.push({ ...ev, date: dateStr, isVirtual: true });
+      else if (ev.repeat === 'weekly' && diff % 7 === 0) out.push({ ...ev, date: dateStr, isVirtual: true });
+      else if (ev.repeat === 'weekdays') {
+        const days = Array.isArray(ev.repeatDays) && ev.repeatDays.length ? ev.repeatDays : [isoDow(anchor)];
+        if (days.includes(isoDow(target))) out.push({ ...ev, date: dateStr, isVirtual: true });
+      }
+      else if (ev.repeat === 'monthly' && target.getDate() === anchor.getDate()) out.push({ ...ev, date: dateStr, isVirtual: true });
+    }
+    return out;
+  }
+
+  function rolloverPastTasks() {
+    if (state.settings?.autoRollover === false) return;
+    const today = ymd(new Date());
+    let moved = false;
+    for (const d of Object.keys(state.tasks).sort()) {
+      if (d >= today) continue;
+      for (const list of state.tasks[d]) {
+        const pending = list.items.filter(t => !t.done);
+        if (!pending.length) continue;
+        list.items = list.items.filter(t => t.done);
+        state.tasks[today] = state.tasks[today] || [];
+        let targetList = state.tasks[today].find(l => l.title === list.title);
+        if (!targetList) {
+          targetList = { id: uid(), title: list.title, items: [] };
+          state.tasks[today].push(targetList);
+        }
+        targetList.items.push(...pending);
+        moved = true;
+      }
+    }
+    if (moved) Storage.save(state);
+  }
+
+  function layoutDay(list) {
+    const arr = list.slice().sort((a, b) => (a.start - b.start) || (b.end - a.end));
+    const out = [];
+    let cluster = [], colsEnd = [], clusterEnd = -1;
+    const flush = () => {
+      const n = Math.max(1, colsEnd.length);
+      cluster.forEach(it => it.cols = n);
+      out.push(...cluster);
+      cluster = []; colsEnd = []; clusterEnd = -1;
+    };
+    for (const ev of arr) {
+      if (cluster.length && ev.start >= clusterEnd) flush();
+      let c = colsEnd.findIndex(e => e <= ev.start);
+      if (c < 0) { c = colsEnd.length; colsEnd.push(ev.end); } else colsEnd[c] = ev.end;
+      cluster.push({ ev, col: c, cols: 1 });
+      clusterEnd = Math.max(clusterEnd, ev.end);
+    }
+    flush();
+    return out;
+  }
+
+  /* ── Выбор области применения изменений для повторяющихся событий ── */
+  const isRecurringEv = ev => !!(ev && ev.repeat && ev.repeat !== 'none');
+
+  function openRecurringScopeModal(titleText, singleLabel, allLabel, onChoose) {
+    showSheet(`
+      <div class="sheet-title">${esc(titleText)}</div>
+      <div style="color:var(--text-muted);font-size:13px;line-height:1.4">
+        Это повторяющееся событие. Выберите, как применить действие:
+      </div>
+      <button class="btn btn-primary" style="height:42px;font-size:14px;width:100%" id="rcSingle">${esc(singleLabel)}</button>
+      <button class="btn" style="height:42px;font-size:14px;width:100%" id="rcAll">${esc(allLabel)}</button>
+      <button class="btn" style="height:38px;font-size:13px;width:100%;background:transparent;color:var(--text-muted)" id="rcCancel">Отмена</button>
+    `, el => {
+      el.querySelector('#rcSingle').onclick = () => { closeSheet(); onChoose('single'); };
+      el.querySelector('#rcAll').onclick = () => { closeSheet(); onChoose('all'); };
+      el.querySelector('#rcCancel').onclick = () => { closeSheet(); onChoose(null); };
+    });
+  }
+
+  function applySingleOccurrenceEdit(masterEv, occurrenceDate, overrides) {
+    const ex = Array.isArray(masterEv.exDates) ? masterEv.exDates.slice() : [];
+    if (!ex.includes(occurrenceDate)) ex.push(occurrenceDate);
+    masterEv.exDates = ex;
+
+    const singleEv = {
+      ...masterEv,
+      ...overrides,
+      id: uid(),
+      repeat: 'none',
+      repeatDays: undefined,
+      exDates: undefined,
+      isVirtual: undefined
+    };
+    state.events.push(singleEv);
+  }
+
+  function shiftDateStr(dateStr, deltaDays) {
+    const d = parseYmd(dateStr);
+    return d ? ymd(addDays(d, deltaDays)) : dateStr;
+  }
+
+  /* ── Жесты перетаскивания и изменения длительности событий ── */
+  function teardownGesture() {
+    if (!gesture) return;
+    const g = gesture;
+    gesture = null;
+    if (g.timer) clearTimeout(g.timer);
+    if (g.raf) cancelAnimationFrame(g.raf);
+    document.removeEventListener('pointermove', g.onMove);
+    document.removeEventListener('pointerup', g.onUp);
+    document.removeEventListener('pointercancel', g.onCancel);
+    if (g.tip) g.tip.remove();
+    if (g.el) g.el.classList.remove('is-dragging');
+    if (g.scrollEl) g.scrollEl.classList.remove('is-locked');
+  }
+
+  function renderTimeRow(ev) {
+    const remBadge = (ev.remindBefore != null && ev.remindBefore !== '')
+      ? `<span class="ev-rem">🔔${fmtRemShort(Number(ev.remindBefore))}</span>`
+      : '';
+    return `${hm(ev.start)}–${hm(ev.end)} ${remBadge}`;
+  }
+
+  function bindEventGestures(el, ev, colEls, scrollEl, ppm) {
+    el.addEventListener('pointerdown', e => {
+      if (gesture || !e.isPrimary) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+      const grip = e.target.closest('.grip');
+      const mode = grip ? (grip.classList.contains('top') ? 'start' : 'end') : 'move';
+      const isTouch = e.pointerType !== 'mouse';
+
+      const g = {
+        pid: e.pointerId,
+        mode,
+        isTouch,
+        x0: e.clientX,
+        y0: e.clientY,
+        x: e.clientX,
+        y: e.clientY,
+        el,
+        ev,
+        colEls,
+        scrollEl,
+        ppm,
+        orig: { date: ev.date, start: ev.start, end: ev.end },
+        cur: { date: ev.date, start: ev.start, end: ev.end },
+        curColEl: el.parentElement,
+        active: false,
+        timer: 0,
+        raf: 0,
+        tip: null
+      };
+      gesture = g;
+
+      const activate = () => {
+        if (gesture !== g || g.active) return;
+        g.active = true;
+        if (g.timer) { clearTimeout(g.timer); g.timer = 0; }
+        if (g.isTouch) hapticImpact('medium');
+        g.scrollEl.classList.add('is-locked');
+        g.el.classList.add('is-dragging');
+
+        g.tip = document.createElement('div');
+        g.tip.className = 'drag-tip';
+        g.el.appendChild(g.tip);
+
+        const autoScrollLoop = () => {
+          if (gesture !== g || !g.active) return;
+          const r = g.scrollEl.getBoundingClientRect();
+          const edge = 48;
+          let delta = 0;
+          if (g.y < r.top + edge) delta = -Math.ceil((r.top + edge - g.y) / 6);
+          else if (g.y > r.bottom - edge) delta = Math.ceil((g.y - (r.bottom - edge)) / 6);
+          delta = clamp(delta, -14, 14);
+          if (delta !== 0) {
+            g.scrollEl.scrollTop += delta;
+            updatePosition();
+          }
+          g.raf = requestAnimationFrame(autoScrollLoop);
+        };
+        g.raf = requestAnimationFrame(autoScrollLoop);
+        updatePosition();
+      };
+
+      const updatePosition = () => {
+        if (!g.active) return;
+        const stepMin = getStepMin();
+        const dy = g.y - g.y0;
+        const dMins = dy / g.ppm;
+        const snap = v => Math.round(v / stepMin) * stepMin;
+
+        let s = g.orig.start;
+        let end = g.orig.end;
+        let date = g.orig.date;
+
+        if (g.mode === 'move') {
+          const dur = g.orig.end - g.orig.start;
+          s = clamp(snap(g.orig.start + dMins), 0, 1440 - dur);
+          end = s + dur;
+
+          if (g.colEls.length > 1) {
+            let hit = g.colEls[0];
+            for (const c of g.colEls) {
+              if (g.x >= c.el.getBoundingClientRect().left) hit = c;
+            }
+            date = hit.date;
+            if (g.curColEl !== hit.el) {
+              hit.el.appendChild(g.el);
+              g.curColEl = hit.el;
+              g.el.style.left = '2px';
+              g.el.style.width = 'calc(100% - 4px)';
+            }
+          }
+        } else if (g.mode === 'start') {
+          s = clamp(snap(g.orig.start + dMins), 0, g.orig.end - stepMin);
+        } else {
+          end = clamp(snap(g.orig.end + dMins), g.orig.start + stepMin, 1440);
+        }
+
+        g.cur = { date, start: s, end };
+        const topPx = s * g.ppm + 1;
+        const hPx = Math.max(22, (end - s) * g.ppm - 2);
+        g.el.style.top = topPx + 'px';
+        g.el.style.height = hPx + 'px';
+        g.el.classList.toggle('short', hPx < 40);
+
+        const timeEl = g.el.querySelector('.ev-time');
+        if (timeEl) timeEl.innerHTML = renderTimeRow({ ...g.ev, start: s, end });
+
+        if (g.tip) {
+          g.tip.textContent = `${hm(s)}–${hm(end)} (${fmtDur(end - s)})`;
+          g.tip.classList.toggle('below', topPx < 34);
+        }
+      };
+
+      if (isTouch && mode === 'move') {
+        g.timer = setTimeout(activate, LONG_PRESS_MS);
+      } else if (isTouch && mode !== 'move') {
+        e.preventDefault();
+        activate();
+      } else {
+        e.preventDefault();
+      }
+
+      g.onMove = ev2 => {
+        if (ev2.pointerId !== g.pid) return;
+        g.x = ev2.clientX;
+        g.y = ev2.clientY;
+        if (!g.active) {
+          const dist = Math.hypot(g.x - g.x0, g.y - g.y0);
+          if (g.isTouch) {
+            if (dist > TOUCH_SLOP) teardownGesture();
+            return;
+          }
+          if (dist <= TAP_SLOP) return;
+          activate();
+        }
+        updatePosition();
+      };
+
+      g.onUp = ev2 => {
+        if (ev2.pointerId !== g.pid) return;
+        const wasActive = g.active;
+        const final = { ...g.cur };
+        const orig = { ...g.orig };
+        teardownGesture();
+
+        if (!wasActive) {
+          openEventModal(ev);
+          return;
+        }
+
+        if (final.start === orig.start && final.end === orig.end && final.date === orig.date) {
+          render();
+          return;
+        }
+
+        const target = state.events.find(x => x.id === ev.id);
+        if (!target) {
+          ui.scrollTop = scrollEl.scrollTop;
+          render();
+          return;
+        }
+
+        if (isRecurringEv(target)) {
+          const savedScroll = scrollEl.scrollTop;
+          openRecurringScopeModal(
+            'Сохранить изменения?',
+            'Только для этого события',
+            'Для всех повторений',
+            choice => {
+              ui.scrollTop = savedScroll;
+              if (!choice) {
+                render();
+                return;
+              }
+              if (choice === 'single') {
+                applySingleOccurrenceEdit(target, ev.date, {
+                  date: final.date,
+                  start: final.start,
+                  end: final.end
+                });
+              } else {
+                target.start = final.start;
+                target.end = final.end;
+                if (final.date !== orig.date) {
+                  const origD = parseYmd(orig.date);
+                  const newD = parseYmd(final.date);
+                  if (origD && newD) {
+                    const deltaDays = Math.round((newD - origD) / 86400000);
+                    target.date = shiftDateStr(target.date, deltaDays);
+                    if (Array.isArray(target.exDates)) {
+                      target.exDates = target.exDates.map(d => shiftDateStr(d, deltaDays));
+                    }
+                    if (target.repeat === 'weekdays' && Array.isArray(target.repeatDays)) {
+                      target.repeatDays = target.repeatDays.map(dow => (((dow - 1 + deltaDays) % 7 + 7) % 7) + 1);
+                    }
+                  }
+                }
+              }
+              hapticNotify('success');
+              Storage.save(state);
+              render();
+            }
+          );
+          return;
+        }
+
+        target.start = final.start;
+        target.end = final.end;
+        target.date = final.date;
+        hapticNotify('success');
+        Storage.save(state);
+        ui.scrollTop = scrollEl.scrollTop;
+        render();
+      };
+
+      g.onCancel = ev2 => {
+        if (ev2.pointerId !== g.pid) return;
+        teardownGesture();
+        render();
+      };
+
+      document.addEventListener('pointermove', g.onMove);
+      document.addEventListener('pointerup', g.onUp);
+      document.addEventListener('pointercancel', g.onCancel);
+    });
+  }
+
+  /* ── Создание события зажатием и оттягиванием пальцем на сетке ── */
+  function bindColumnCreateGesture(col, dateStr, scrollEl, ppm, defDur) {
+    col.addEventListener('pointerdown', e => {
+      if (e.target !== col || gesture || !e.isPrimary) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+      const isTouch = e.pointerType !== 'mouse';
+      const stepMin = getStepMin();
+      const rect0 = col.getBoundingClientRect();
+      const rawStart = (e.clientY - rect0.top) / ppm;
+      const anchorMin = clamp(Math.floor(rawStart / stepMin) * stepMin, 0, 1440 - stepMin);
+      const previewColor = state.lastColor || PALETTE[2].color;
+
+      const g = {
+        pid: e.pointerId,
+        mode: 'create',
+        isTouch,
+        x0: e.clientX,
+        y0: e.clientY,
+        x: e.clientX,
+        y: e.clientY,
+        el: null,
+        scrollEl,
+        ppm,
+        anchorMin,
+        cur: { start: anchorMin, end: Math.min(1440, anchorMin + Math.max(stepMin, 15)) },
+        active: false,
+        timer: 0,
+        raf: 0,
+        tip: null
+      };
+      gesture = g;
+
+      const updateRange = () => {
+        if (!g.active || !g.el) return;
+        const st = getStepMin();
+        const r = col.getBoundingClientRect();
+        const curRaw = (g.y - r.top) / g.ppm;
+        const curSnapped = clamp(Math.round(curRaw / st) * st, 0, 1440);
+
+        let s, end;
+        if (curSnapped >= g.anchorMin) {
+          s = g.anchorMin;
+          end = Math.max(s + st, curSnapped);
+        } else {
+          end = Math.min(1440, g.anchorMin + st);
+          s = Math.min(end - st, curSnapped);
+        }
+        s = clamp(s, 0, 1440 - st);
+        end = clamp(end, s + st, 1440);
+        g.cur = { start: s, end };
+
+        const topPx = s * g.ppm + 1;
+        const hPx = Math.max(22, (end - s) * g.ppm - 2);
+        g.el.style.top = topPx + 'px';
+        g.el.style.height = hPx + 'px';
+        g.el.classList.toggle('short', hPx < 40);
+
+        const timeEl = g.el.querySelector('.ev-time');
+        if (timeEl) timeEl.textContent = `${hm(s)}–${hm(end)}`;
+
+        if (g.tip) {
+          g.tip.textContent = `${hm(s)}–${hm(end)} (${fmtDur(end - s)})`;
+          g.tip.classList.toggle('below', topPx < 34);
+        }
+      };
+
+      const activate = () => {
+        if (gesture !== g || g.active) return;
+        g.active = true;
+        if (g.timer) { clearTimeout(g.timer); g.timer = 0; }
+        if (g.isTouch) hapticImpact('medium');
+        g.scrollEl.classList.add('is-locked');
+
+        const ghost = document.createElement('div');
+        ghost.className = 'event creating-ghost';
+        ghost.style.left = '2px';
+        ghost.style.width = 'calc(100% - 4px)';
+        ghost.style.background = previewColor;
+        ghost.style.color = contrast(previewColor);
+        ghost.innerHTML = `
+          <div class="ev-body">
+            <div class="ev-title">Новое событие</div>
+            <div class="ev-time"></div>
+          </div>
+        `;
+        col.appendChild(ghost);
+        g.el = ghost;
+
+        g.tip = document.createElement('div');
+        g.tip.className = 'drag-tip';
+        ghost.appendChild(g.tip);
+
+        const autoScrollLoop = () => {
+          if (gesture !== g || !g.active) return;
+          const r = g.scrollEl.getBoundingClientRect();
+          const edge = 48;
+          let delta = 0;
+          if (g.y < r.top + edge) delta = -Math.ceil((r.top + edge - g.y) / 6);
+          else if (g.y > r.bottom - edge) delta = Math.ceil((g.y - (r.bottom - edge)) / 6);
+          delta = clamp(delta, -14, 14);
+          if (delta !== 0) {
+            g.scrollEl.scrollTop += delta;
+            updateRange();
+          }
+          g.raf = requestAnimationFrame(autoScrollLoop);
+        };
+        g.raf = requestAnimationFrame(autoScrollLoop);
+        updateRange();
+      };
+
+      if (isTouch) {
+        g.timer = setTimeout(activate, LONG_PRESS_MS);
+      } else {
+        e.preventDefault();
+      }
+
+      g.onMove = ev2 => {
+        if (ev2.pointerId !== g.pid) return;
+        g.x = ev2.clientX;
+        g.y = ev2.clientY;
+        if (!g.active) {
+          const dist = Math.hypot(g.x - g.x0, g.y - g.y0);
+          if (g.isTouch) {
+            if (dist > TOUCH_SLOP) teardownGesture();
+            return;
+          }
+          if (dist <= TAP_SLOP) return;
+          activate();
+        }
+        updateRange();
+      };
+
+      g.onUp = ev2 => {
+        if (ev2.pointerId !== g.pid) return;
+        const wasActive = g.active;
+        const range = { ...g.cur };
+        if (g.el) g.el.remove();
+        teardownGesture();
+
+        if (!wasActive) {
+          const st = getStepMin();
+          const mins = clamp(Math.floor(rawStart / st) * st, 0, 1440 - st);
+          openEventModal({ date: dateStr, start: mins, end: Math.min(1440, mins + defDur) });
+          return;
+        }
+
+        hapticNotify('success');
+        openEventModal({ date: dateStr, start: range.start, end: range.end });
+      };
+
+      g.onCancel = ev2 => {
+        if (ev2.pointerId !== g.pid) return;
+        if (g.el) g.el.remove();
+        teardownGesture();
+      };
+
+      document.addEventListener('pointermove', g.onMove);
+      document.addEventListener('pointerup', g.onUp);
+      document.addEventListener('pointercancel', g.onCancel);
+    });
+  }
+
+  /* ── Мини-календарь выбора даты ── */
+  function closeCalendar() {
+    const ov = document.getElementById('calOverlay');
+    ov.classList.remove('open');
+    ov.innerHTML = '';
+    const trig = document.getElementById('titleTrigger');
+    if (trig) trig.classList.remove('open');
+  }
+
+  function toggleCalendar(anchorEl) {
+    const ov = document.getElementById('calOverlay');
+    if (ov.classList.contains('open')) {
+      closeCalendar();
+      return;
+    }
+    anchorEl.classList.add('open');
+    ov.classList.add('open');
+    ov.onclick = e => { if (e.target === ov) closeCalendar(); };
+
+    let shown = new Date(ui.date.getFullYear(), ui.date.getMonth(), 1);
+    const todayStr = ymd(new Date());
+    const selStr = ymd(ui.date);
+
+    const draw = () => {
+      const start = weekStart(shown);
+      const baseWeek = Array.from({ length: 7 }, (_, i) => addDays(new Date(2024, 0, 1), i));
+
+      let daysHtml = '';
+      for (let i = 0; i < 42; i++) {
+        const d = addDays(start, i);
+        if (i >= 35 && d.getMonth() !== shown.getMonth()) break;
+        const k = ymd(d);
+        const evCount = eventsForDate(k).length;
+        let taskCount = 0, openTasks = 0;
+        for (const l of (state.tasks[k] || [])) {
+          for (const t of l.items) { taskCount++; if (!t.done) openTasks++; }
+        }
+        const dots = [];
+        if (evCount > 0) dots.push('<span class="cal-dot"></span>');
+        if (taskCount > 0) dots.push(`<span class="cal-dot task ${openTasks === 0 ? 'done' : ''}"></span>`);
+
+        daysHtml += `
+          <button class="cal-day ${d.getMonth() !== shown.getMonth() ? 'out' : ''} ${k === todayStr ? 'today' : ''} ${k === selStr ? 'selected' : ''}" data-k="${k}">
+            ${d.getDate()}
+            ${dots.length ? `<span class="cal-dots">${dots.join('')}</span>` : ''}
+          </button>
+        `;
+      }
+
+      ov.innerHTML = `
+        <div class="cal-pop" id="calPop">
+          <div class="cal-head">
+            <button class="btn btn-icon" id="calPrev">‹</button>
+            <div class="cal-title">${monthYear(shown)}</div>
+            <button class="btn btn-icon" id="calNext">›</button>
+          </div>
+          <div class="cal-grid">
+            ${baseWeek.map(d => `<div class="cal-dow">${dowShort(d)}</div>`).join('')}
+            ${daysHtml}
+          </div>
+          <div class="cal-foot">
+            <button class="btn" id="calToday">Сегодня</button>
+          </div>
+        </div>
+      `;
+
+      const rect = anchorEl.getBoundingClientRect();
+      const pop = ov.querySelector('#calPop');
+      pop.style.top = (rect.bottom + 6) + 'px';
+
+      ov.querySelector('#calPrev').onclick = () => {
+        shown = new Date(shown.getFullYear(), shown.getMonth() - 1, 1);
+        draw();
+      };
+      ov.querySelector('#calNext').onclick = () => {
+        shown = new Date(shown.getFullYear(), shown.getMonth() + 1, 1);
+        draw();
+      };
+      ov.querySelector('#calToday').onclick = () => {
+        closeCalendar();
+        ui.date = day0(new Date());
+        ui.scrollTop = null;
+        render();
+      };
+      ov.querySelectorAll('.cal-day').forEach(btn => {
+        btn.onclick = () => {
+          closeCalendar();
+          ui.date = parseYmd(btn.dataset.k);
+          ui.scrollTop = null;
+          render();
+        };
+      });
+    };
+
+    draw();
+  }
+
+  function render() {
+    teardownGesture();
+    closeCalendar();
+    const app = document.getElementById('app');
+    const prevScroll = app.querySelector('.scroll');
+    if (prevScroll && ui.scrollTop === null) ui.scrollTop = prevScroll.scrollTop;
+    app.innerHTML = '';
+
+    const hourHeight = Number(state.settings?.hourHeight) || 58;
+    const todayStr = ymd(new Date());
+    const selStr = ymd(ui.date);
+    const week = Array.from({ length: 7 }, (_, i) => addDays(weekStart(ui.date), i));
+    const dates = ui.mode === 'day' ? [ui.date]
+                : ui.mode === '3days' ? [0, 1, 2].map(i => addDays(ui.date, i))
+                : week;
+
+    const top = document.createElement('div');
+    top.className = 'top';
+    const titleStr = ui.mode === 'day'
+      ? dateLong(ui.date)
+      : `${dates[0].getDate()} – ${dates[dates.length - 1].getDate()} ${new Intl.DateTimeFormat('ru-RU', { month: 'long' }).format(dates[dates.length - 1])} ${dates[dates.length - 1].getFullYear()}`;
+
+    top.innerHTML = `
+      <div class="header-row-1">
+        <div class="title-left">
+          <div class="title-trigger" id="titleTrigger">
+            <div class="title">${titleStr}</div>
+            <span class="title-chev">▾</span>
+          </div>
+          <button class="gear-btn" id="settingsBtn" title="Настройки" aria-label="Настройки">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+          </button>
+        </div>
+        ${ui.mode === 'day' ? `<div class="subtitle">${dowLong(ui.date)}</div>` : ''}
+      </div>
+      <div class="header-row-2">
+        <div class="nav-group">
+          <button class="btn btn-icon" id="prevBtn">‹</button>
+          <button class="btn" id="todayBtn">Сегодня</button>
+          <button class="btn btn-icon" id="nextBtn">›</button>
+        </div>
+        <div class="seg">
+          <button class="seg-btn ${ui.mode === 'day' ? 'active' : ''}" data-m="day">День</button>
+          <button class="seg-btn ${ui.mode === '3days' ? 'active' : ''}" data-m="3days">3 дня</button>
+          <button class="seg-btn ${ui.mode === 'week' ? 'active' : ''}" data-m="week">Неделя</button>
+        </div>
+      </div>
+    `;
+
+    if (ui.mode === 'day') {
+      const strip = document.createElement('div');
+      strip.className = 'strip';
+      week.forEach(d => {
+        const k = ymd(d);
+        const evs = eventsForDate(k);
+        const chip = document.createElement('div');
+        chip.className = `chip ${k === todayStr ? 'today' : ''} ${k === selStr ? 'selected' : ''}`;
+        chip.innerHTML = `
+          <div class="chip-dow">${dowShort(d)}</div>
+          <div class="chip-num">${d.getDate()}</div>
+          <div class="dots">${[...new Set(evs.map(e => e.color))].slice(0, 4).map(c => `<span class="dot" style="background:${c}"></span>`).join('')}</div>
+        `;
+        chip.onclick = () => { ui.date = d; ui.scrollTop = null; render(); };
+        strip.appendChild(chip);
+      });
+      top.appendChild(strip);
+    }
+    app.appendChild(top);
+
+    const titleTrigger = document.getElementById('titleTrigger');
+    titleTrigger.onclick = e => {
+      e.stopPropagation();
+      toggleCalendar(titleTrigger);
+    };
+    document.getElementById('settingsBtn').onclick = e => {
+      e.stopPropagation();
+      openSettingsModal();
+    };
+
+    const scroll = document.createElement('div');
+    scroll.className = 'scroll';
+    scroll.style.setProperty('--cols', dates.length);
+    scroll.style.setProperty('--hh', hourHeight + 'px');
+    preventTopPullClose(scroll);
+
+    const ppm = hourHeight / 60;
+    const totalH = 24 * hourHeight;
+
+    const hasNoTime = dates.some(d => eventsForDate(ymd(d)).some(e => e.start == null));
+    if (ui.mode !== 'day' || hasNoTime) {
+      const head = document.createElement('div');
+      head.className = 'head';
+      if (ui.mode !== 'day') {
+        const wrow = document.createElement('div');
+        wrow.className = 'row';
+        wrow.innerHTML = '<div></div>' + dates.map(d => {
+          const k = ymd(d);
+          return `<div class="wh ${k === todayStr ? 'today' : ''}" data-d="${k}">
+            <div class="wh-dow">${dowShort(d)}</div>
+            <div class="wh-num">${d.getDate()}</div>
+          </div>`;
+        }).join('');
+        wrow.querySelectorAll('.wh').forEach(el => {
+          el.onclick = () => { ui.date = parseYmd(el.dataset.d); ui.mode = 'day'; ui.scrollTop = null; render(); };
+        });
+        head.appendChild(wrow);
+      }
+      if (hasNoTime) {
+        const nrow = document.createElement('div');
+        nrow.className = 'row';
+        nrow.innerHTML = `<div style="font-size:10px;color:var(--text-muted);display:flex;align-items:center;justify-content:center">День</div>`;
+        dates.forEach(d => {
+          const cell = document.createElement('div');
+          cell.className = 'ncell';
+          eventsForDate(ymd(d)).filter(e => e.start == null).forEach(ev => {
+            const c = document.createElement('div');
+            c.className = 'nchip';
+            c.style.background = ev.color;
+            c.style.color = contrast(ev.color);
+            c.textContent = ev.title;
+            c.onclick = () => openEventModal(ev);
+            cell.appendChild(c);
+          });
+          nrow.appendChild(cell);
+        });
+        head.appendChild(nrow);
+      }
+      scroll.appendChild(head);
+    }
+
+    const body = document.createElement('div');
+    body.className = 'row';
+    const hoursCol = document.createElement('div');
+    hoursCol.className = 'hours';
+    hoursCol.style.height = totalH + 'px';
+    for (let h = 0; h < 24; h++) {
+      const lb = document.createElement('div');
+      lb.className = 'hour' + (h === 0 ? ' first' : '');
+      lb.style.top = (h * hourHeight) + 'px';
+      lb.textContent = `${pad2(h)}:00`;
+      hoursCol.appendChild(lb);
+    }
+    body.appendChild(hoursCol);
+
+    const colEls = [];
+    const pendingEvents = [];
+    const defDur = Number(state.settings?.defaultDuration) || 60;
+
+    dates.forEach(d => {
+      const k = ymd(d);
+      const col = document.createElement('div');
+      col.className = 'col' + (k === todayStr ? ' today' : '');
+      col.style.height = totalH + 'px';
+      colEls.push({ el: col, date: k });
+
+      bindColumnCreateGesture(col, k, scroll, ppm, defDur);
+
+      const timed = eventsForDate(k).filter(e => e.start != null);
+      layoutDay(timed).forEach(it => {
+        const ev = it.ev;
+        const h = Math.max(22, (ev.end - ev.start) * ppm - 2);
+        const w = 100 / it.cols;
+        const el = document.createElement('div');
+        el.className = 'event' + (h < 40 ? ' short' : '') + (ui.mode === 'week' ? ' compact' : '');
+        el.style.top = (ev.start * ppm + 1) + 'px';
+        el.style.height = h + 'px';
+        el.style.left = `calc(${it.col * w}% + 2px)`;
+        el.style.width = `calc(${w}% - 4px)`;
+        el.style.background = ev.color;
+        el.style.color = contrast(ev.color);
+        el.innerHTML = `
+          <div class="ev-body">
+            <div class="ev-title">${esc(ev.title)}</div>
+            <div class="ev-time">${renderTimeRow(ev)}</div>
+            ${ui.mode === 'day' && h >= 70 && ev.note ? `<div class="ev-note">${esc(ev.note)}</div>` : ''}
+          </div>
+          <div class="grip top"></div>
+          <div class="grip bottom"></div>
+        `;
+        col.appendChild(el);
+        pendingEvents.push({ el, ev });
+      });
+
+      if (k === todayStr) {
+        const now = new Date();
+        const nowLine = document.createElement('div');
+        nowLine.className = 'now-line';
+        nowLine.style.top = ((now.getHours() * 60 + now.getMinutes()) * ppm) + 'px';
+        col.appendChild(nowLine);
+      }
+      body.appendChild(col);
+    });
+
+    pendingEvents.forEach(({ el, ev }) => bindEventGestures(el, ev, colEls, scroll, ppm));
+
+    scroll.appendChild(body);
+    app.appendChild(scroll);
+
+    if (ui.scrollTop !== null) {
+      scroll.scrollTop = ui.scrollTop;
+      ui.scrollTop = null;
+    } else {
+      const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
+      scroll.scrollTop = Math.max(0, nowMin * ppm - 180);
+    }
+
+    const taskPanel = document.createElement('div');
+    taskPanel.className = 'task-panel';
+    preventTopPullClose(taskPanel);
+    taskPanel.innerHTML = `
+      <div class="task-head">
+        <div class="task-heading">Задачи ${ui.mode === 'day' ? 'на день' : 'недели'}</div>
+        <div class="task-actions">
+          ${ui.mode === 'day' ? `<button class="btn" id="addListBtn">+ Список</button>` : ''}
+          <button class="fab" id="fabBtn">+</button>
+        </div>
+      </div>
+    `;
+
+    if (ui.mode !== 'day') {
+      const wrap = document.createElement('div');
+      wrap.className = 'week-tasks';
+      dates.forEach(d => {
+        const k = ymd(d);
+        const count = (state.tasks[k] || []).reduce((acc, l) => acc + l.items.filter(i => !i.done).length, 0);
+        const chip = document.createElement('div');
+        chip.className = 'week-chip';
+        chip.textContent = `${dowShort(d)} ${d.getDate()}: ${count} зад.`;
+        chip.onclick = () => { ui.date = d; ui.mode = 'day'; ui.scrollTop = null; render(); };
+        wrap.appendChild(chip);
+      });
+      taskPanel.appendChild(wrap);
+    } else {
+      const lists = state.tasks[selStr] || [];
+      if (!lists.length) {
+        taskPanel.innerHTML += `<div style="color:var(--text-muted);font-size:13px">Нет задач на этот день. Нажмите «+» чтобы добавить.</div>`;
+      } else {
+        lists.forEach(list => {
+          const box = document.createElement('div');
+          box.className = 'task-list-box';
+          box.innerHTML = `
+            <div class="task-list-title">
+              <div class="list-title-edit" data-edit-list="${list.id}" title="Нажмите, чтобы переименовать список">
+                <span class="list-title-name">${esc(list.title)}</span>
+                <span class="list-edit-ico">✎</span>
+              </div>
+              <div class="list-controls">
+                <span class="list-btn-add" data-add="${list.id}">+ задача</span>
+                <button class="list-btn-del" data-del-list="${list.id}" title="Удалить список">🗑</button>
+              </div>
+            </div>
+          `;
+          list.items.forEach(item => {
+            const row = document.createElement('div');
+            row.className = 'task-row' + (item.done ? ' done' : '');
+            row.innerHTML = `
+              <input type="checkbox" ${item.done ? 'checked' : ''} />
+              <div class="task-text">${esc(item.text)}</div>
+              <button class="task-del" title="Удалить задачу">×</button>
+            `;
+            row.querySelector('input').onchange = e => {
+              item.done = e.target.checked;
+              hapticImpact('light');
+              Storage.save(state); render();
+            };
+            row.querySelector('.task-text').onclick = () => {
+              openTaskModal(selStr, list.id, item);
+            };
+            row.querySelector('.task-del').onclick = () => {
+              list.items = list.items.filter(x => x.id !== item.id);
+              Storage.save(state); render();
+            };
+            box.appendChild(row);
+          });
+          box.querySelector('[data-edit-list]').onclick = () => openEditListModal(selStr, list);
+          box.querySelector('[data-add]').onclick = () => openTaskModal(selStr, list.id, null);
+          box.querySelector('[data-del-list]').onclick = () => openConfirmDeleteList(selStr, list);
+          taskPanel.appendChild(box);
+        });
+      }
+    }
+    app.appendChild(taskPanel);
+
+    const step = ui.mode === 'week' ? 7 : ui.mode === '3days' ? 3 : 1;
+    document.getElementById('prevBtn').onclick = () => { ui.date = addDays(ui.date, -step); ui.scrollTop = null; render(); };
+    document.getElementById('nextBtn').onclick = () => { ui.date = addDays(ui.date, step); ui.scrollTop = null; render(); };
+    document.getElementById('todayBtn').onclick = () => { ui.date = day0(new Date()); ui.scrollTop = null; render(); };
+    document.querySelectorAll('.seg-btn').forEach(b => {
+      b.onclick = () => { ui.mode = b.dataset.m; render(); };
+    });
+    const addListBtn = document.getElementById('addListBtn');
+    if (addListBtn) addListBtn.onclick = () => openNewListModal(selStr);
+    document.getElementById('fabBtn').onclick = () => openQuickMenu();
+  }
+
+  function showSheet(html, bind) {
+    const bd = document.getElementById('backdrop');
+    bd.innerHTML = `<div class="sheet">${html}</div>`;
+    bd.classList.add('open');
+    bd.onclick = e => { if (e.target === bd) closeSheet(); };
+    const sheetEl = bd.querySelector('.sheet');
+    preventTopPullClose(sheetEl);
+    bind(sheetEl);
+  }
+  function closeSheet() {
+    document.getElementById('backdrop').classList.remove('open');
+  }
+
+  /* ── Синхронизация с приложением «Файлы» на iPhone ── */
+  async function exportToIphoneFiles(onStatus) {
+    const payload = {
+      app: 'DailyTimelinePlanner',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      events: state.events,
+      tasks: state.tasks,
+      lastColor: state.lastColor,
+      settings: state.settings
+    };
+    const jsonStr = JSON.stringify(payload, null, 2);
+    const fileName = `planner-backup-${ymd(new Date())}.json`;
+    const blob = new Blob([jsonStr], { type: 'application/json' });
+
+    try {
+      const file = new File([blob], fileName, { type: 'application/json' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: 'Резервная копия планера'
+        });
+        state.settings.lastSyncAt = new Date().toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+        await Storage.save(state);
+        hapticNotify('success');
+        if (onStatus) onStatus(`Файл «${fileName}» передан в меню «Файлы»`);
+        return;
+      }
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+    }
+
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+
+    state.settings.lastSyncAt = new Date().toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    await Storage.save(state);
+    hapticNotify('success');
+    if (onStatus) onStatus(`Скачан файл «${fileName}» — выберите «Сохранить в Файлы»`);
+  }
+
+  function importFromIphoneFiles(onStatus) {
+    const input = document.getElementById('iosFileInput');
+    input.value = '';
+    input.onchange = () => {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async () => {
+        try {
+          const parsed = JSON.parse(String(reader.result || ''));
+          if (!parsed || (!Array.isArray(parsed.events) && typeof parsed.tasks !== 'object')) {
+            alert('Файл не похож на резервную копию планера');
+            return;
+          }
+
+          const replaceAll = confirm(
+            'Нажмите «ОК», чтобы полностью заменить текущие данные файлом из «Файлы».\n' +
+            'Нажмите «Отмена», чтобы объединить (добавить недостающие события и задачи).'
+          );
+
+          if (replaceAll) {
+            state.events = Array.isArray(parsed.events) ? parsed.events : [];
+            state.tasks = parsed.tasks && typeof parsed.tasks === 'object' ? parsed.tasks : {};
+            if (parsed.lastColor) state.lastColor = parsed.lastColor;
+            if (parsed.settings) state.settings = { ...DEFAULT_SETTINGS, ...parsed.settings };
+          } else {
+            const existingEvIds = new Set(state.events.map(e => e.id));
+            for (const ev of (parsed.events || [])) {
+              if (!existingEvIds.has(ev.id)) state.events.push(ev);
+            }
+            for (const [dateKey, lists] of Object.entries(parsed.tasks || {})) {
+              state.tasks[dateKey] = state.tasks[dateKey] || [];
+              for (const impList of (lists || [])) {
+                let target = state.tasks[dateKey].find(l => l.id === impList.id || l.title === impList.title);
+                if (!target) {
+                  state.tasks[dateKey].push(impList);
+                } else {
+                  const existingTaskIds = new Set(target.items.map(t => t.id));
+                  for (const item of (impList.items || [])) {
+                    if (!existingTaskIds.has(item.id)) target.items.push(item);
+                  }
+                }
+              }
+            }
+          }
+
+          state.settings.lastSyncAt = new Date().toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+          await Storage.save(state);
+          hapticNotify('success');
+          render();
+          if (onStatus) onStatus('Данные успешно загружены из приложения «Файлы»');
+        } catch {
+          alert('Не удалось прочитать файл. Проверьте, что выбран корректный .json файл.');
+        }
+      };
+      reader.readAsText(file);
+    };
+    input.click();
+  }
+
+  /* ── Окно настроек ── */
+  function openSettingsModal() {
+    const s = { ...DEFAULT_SETTINGS, ...(state.settings || {}) };
+    const curStep = Number(s.stepMin) || 5;
+    const stepPreset = [1, 5, 10].includes(curStep) ? String(curStep) : 'custom';
+
+    showSheet(`
+      <div class="sheet-title">
+        <span>Настройки</span>
+      </div>
+
+      <div class="field">
+        <div class="label">Синхронизация с «Файлы» на iPhone</div>
+        <div class="set-card">
+          <div class="set-row-sub">
+            Сохраняйте резервную копию в iCloud Drive / «На iPhone» через приложение «Файлы» или восстанавливайте расписание из файла.
+          </div>
+          <button class="btn btn-primary files-btn" id="sExportFiles">📤 Сохранить в «Файлы» (iPhone)</button>
+          <button class="btn files-btn" id="sImportFiles">📥 Загрузить из «Файлы»</button>
+          <div class="files-status" id="sSyncStatus">
+            ${s.lastSyncAt ? `Последняя синхронизация: ${esc(s.lastSyncAt)}` : 'Синхронизация ещё не выполнялась'}
+          </div>
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="label">Основные параметры</div>
+        <div class="set-card">
+          <div class="grid-2">
+            <div class="field">
+              <div class="label">Шаг времени</div>
+              <select class="select" id="sStepPreset">
+                <option value="1" ${stepPreset === '1' ? 'selected' : ''}>1 мин</option>
+                <option value="5" ${stepPreset === '5' ? 'selected' : ''}>5 мин</option>
+                <option value="10" ${stepPreset === '10' ? 'selected' : ''}>10 мин</option>
+                <option value="custom" ${stepPreset === 'custom' ? 'selected' : ''}>Свой выбор...</option>
+              </select>
+            </div>
+            <div class="field">
+              <div class="label">Масштаб сетки</div>
+              <select class="select" id="sHourHeight">
+                <option value="44" ${Number(s.hourHeight) === 44 ? 'selected' : ''}>Компактный</option>
+                <option value="58" ${Number(s.hourHeight) === 58 ? 'selected' : ''}>Стандартный</option>
+                <option value="74" ${Number(s.hourHeight) === 74 ? 'selected' : ''}>Крупный</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field" id="sStepCustomWrap" style="${stepPreset === 'custom' ? '' : 'display:none'}">
+            <div class="label">Свой шаг (в минутах, от 1 до 60)</div>
+            <input class="input" type="number" min="1" max="60" step="1" id="sStepCustom" value="${curStep}" placeholder="Например: 15" />
+          </div>
+
+          <div class="field">
+            <div class="label">Длительность по умолчанию</div>
+            <select class="select" id="sDefDur">
+              <option value="15" ${Number(s.defaultDuration) === 15 ? 'selected' : ''}>15 мин</option>
+              <option value="30" ${Number(s.defaultDuration) === 30 ? 'selected' : ''}>30 мин</option>
+              <option value="45" ${Number(s.defaultDuration) === 45 ? 'selected' : ''}>45 мин</option>
+              <option value="60" ${Number(s.defaultDuration) === 60 ? 'selected' : ''}>1 час</option>
+              <option value="90" ${Number(s.defaultDuration) === 90 ? 'selected' : ''}>1 ч 30 мин</option>
+              <option value="120" ${Number(s.defaultDuration) === 120 ? 'selected' : ''}>2 часа</option>
+            </select>
+          </div>
+
+          <label class="set-row" style="cursor:pointer">
+            <div class="set-row-info">
+              <span class="set-row-title">Переносить невыполненные задачи</span>
+              <span class="set-row-sub">Автоматически переносить вчерашние задачи на сегодня</span>
+            </div>
+            <input type="checkbox" class="set-switch" id="sRollover" ${s.autoRollover !== false ? 'checked' : ''} />
+          </label>
+
+          <label class="set-row" style="cursor:pointer">
+            <div class="set-row-info">
+              <span class="set-row-title">Виброотклик</span>
+              <span class="set-row-sub">Тактильная отдача при нажатиях и перетаскивании</span>
+            </div>
+            <input type="checkbox" class="set-switch" id="sHaptics" ${s.haptics !== false ? 'checked' : ''} />
+          </label>
+        </div>
+      </div>
+
+      <div class="sheet-btns">
+        <button class="btn" id="sClose">Закрыть</button>
+        <button class="btn btn-primary" id="sSave">Сохранить</button>
+      </div>
+    `, el => {
+      const statusEl = el.querySelector('#sSyncStatus');
+      const stepSel = el.querySelector('#sStepPreset');
+      const stepCustomWrap = el.querySelector('#sStepCustomWrap');
+
+      stepSel.onchange = () => {
+        stepCustomWrap.style.display = stepSel.value === 'custom' ? 'flex' : 'none';
+      };
+      el.querySelector('#sExportFiles').onclick = () => {
+        exportToIphoneFiles(msg => { statusEl.textContent = msg; });
+      };
+      el.querySelector('#sImportFiles').onclick = () => {
+        importFromIphoneFiles(msg => { statusEl.textContent = msg; });
+      };
+      el.querySelector('#sClose').onclick = closeSheet;
+      el.querySelector('#sSave').onclick = () => {
+        let stepMin = 5;
+        if (stepSel.value === 'custom') {
+          const raw = parseInt(el.querySelector('#sStepCustom').value, 10);
+          if (Number.isNaN(raw) || raw < 1 || raw > 60) {
+            alert('Укажите шаг от 1 до 60 минут');
+            return;
+          }
+          stepMin = raw;
+        } else {
+          stepMin = parseInt(stepSel.value, 10) || 5;
+        }
+
+        state.settings = {
+          ...state.settings,
+          stepMin,
+          hourHeight: Number(el.querySelector('#sHourHeight').value) || 58,
+          defaultDuration: Number(el.querySelector('#sDefDur').value) || 60,
+          autoRollover: el.querySelector('#sRollover').checked,
+          haptics: el.querySelector('#sHaptics').checked
+        };
+        Storage.save(state);
+        hapticNotify('success');
+        closeSheet();
+        render();
+      };
+    });
+  }
+
+  function openQuickMenu() {
+    const defDur = Number(state.settings?.defaultDuration) || 60;
+    showSheet(`
+      <div class="sheet-title">Создать</div>
+      <button class="btn btn-primary" style="height:42px;font-size:14px" id="qEv">📅 Новое событие</button>
+      <button class="btn" style="height:42px;font-size:14px" id="qTask">✅ Новая задача на день</button>
+    `, el => {
+      el.querySelector('#qEv').onclick = () => openEventModal({ date: ymd(ui.date), start: 9 * 60, end: 9 * 60 + defDur });
+      el.querySelector('#qTask').onclick = () => {
+        const d = ymd(ui.date);
+        if (!state.tasks[d] || !state.tasks[d].length) {
+          state.tasks[d] = [{ id: uid(), title: 'Список', items: [] }];
+          Storage.save(state);
+          render();
+        }
+        openTaskModal(d, state.tasks[d][0].id, null);
+      };
+    });
+  }
+
+  function openNewListModal(dateStr) {
+    showSheet(`
+      <div class="sheet-title">Новый список задач</div>
+      <input class="input" id="lName" placeholder="Например: Учёба, Покупки..." />
+      <div class="sheet-btns">
+        <button class="btn" id="lCancel">Отмена</button>
+        <button class="btn btn-primary" id="lSave">Создать</button>
+      </div>
+    `, el => {
+      const inp = el.querySelector('#lName');
+      setTimeout(() => inp.focus(), 50);
+      el.querySelector('#lCancel').onclick = closeSheet;
+      el.querySelector('#lSave').onclick = () => {
+        if (!inp.value.trim()) return;
+        state.tasks[dateStr] = state.tasks[dateStr] || [];
+        state.tasks[dateStr].push({ id: uid(), title: inp.value.trim(), items: [] });
+        Storage.save(state); closeSheet(); render();
+      };
+    });
+  }
+
+  function openEditListModal(dateStr, list) {
+    showSheet(`
+      <div class="sheet-title">Редактировать список</div>
+      <input class="input" id="lEditName" value="${esc(list.title)}" placeholder="Название списка..." />
+      <div class="sheet-btns">
+        <button class="btn" id="leCancel">Отмена</button>
+        <button class="btn btn-primary" id="leSave">Сохранить</button>
+      </div>
+    `, el => {
+      const inp = el.querySelector('#lEditName');
+      setTimeout(() => { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }, 50);
+      el.querySelector('#leCancel').onclick = closeSheet;
+      el.querySelector('#leSave').onclick = () => {
+        const val = inp.value.trim();
+        if (!val) return;
+        list.title = val;
+        Storage.save(state); closeSheet(); render();
+      };
+    });
+  }
+
+  function openConfirmDeleteList(dateStr, list) {
+    showSheet(`
+      <div class="sheet-title">Удалить список?</div>
+      <div style="color:var(--text-muted);font-size:14px">
+        Список «${esc(list.title)}» и все задачи в нём (${list.items.length}) будут удалены.
+      </div>
+      <div class="sheet-btns">
+        <button class="btn" id="dlCancel">Отмена</button>
+        <button class="btn btn-danger" style="margin-right:0" id="dlConfirm">Удалить</button>
+      </div>
+    `, el => {
+      el.querySelector('#dlCancel').onclick = closeSheet;
+      el.querySelector('#dlConfirm').onclick = () => {
+        state.tasks[dateStr] = (state.tasks[dateStr] || []).filter(l => l.id !== list.id);
+        Storage.save(state); closeSheet(); render();
+      };
+    });
+  }
+
+  function openTaskModal(dateStr, listId, task) {
+    const isEdit = !!task;
+    showSheet(`
+      <div class="sheet-title">${isEdit ? 'Редактировать задачу' : 'Новая задача'}</div>
+      <input class="input" id="tText" value="${isEdit ? esc(task.text) : ''}" placeholder="Что нужно сделать?" />
+      <div class="sheet-btns">
+        ${isEdit ? `<button class="btn btn-danger" id="tDel">Удалить</button>` : ''}
+        <button class="btn" id="tCancel">Отмена</button>
+        <button class="btn btn-primary" id="tSave">${isEdit ? 'Сохранить' : 'Добавить'}</button>
+      </div>
+    `, el => {
+      const inp = el.querySelector('#tText');
+      setTimeout(() => { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }, 50);
+      el.querySelector('#tCancel').onclick = closeSheet;
+      if (isEdit) {
+        el.querySelector('#tDel').onclick = () => {
+          const list = state.tasks[dateStr].find(l => l.id === listId);
+          if (list) list.items = list.items.filter(x => x.id !== task.id);
+          Storage.save(state); closeSheet(); render();
+        };
+      }
+      el.querySelector('#tSave').onclick = () => {
+        const val = inp.value.trim();
+        if (!val) return;
+        const list = state.tasks[dateStr].find(l => l.id === listId);
+        if (!list) return;
+        if (isEdit) {
+          task.text = val;
+        } else {
+          list.items.push({ id: uid(), text: val, done: false });
+        }
+        Storage.save(state); closeSheet(); render();
+      };
+    });
+  }
+
+  function openEventModal(ev) {
+    const isNew = !ev.id;
+    const defDur = Number(state.settings?.defaultDuration) || 60;
+    const remVal = ev.remindBefore != null ? Number(ev.remindBefore) : null;
+
+    const presetValues = ['0', '5', '10', '15', '30', '60', '120'];
+    const initialPreset = remVal === null
+      ? 'none'
+      : (presetValues.includes(String(remVal)) ? String(remVal) : 'custom');
+
+    const anchorDateObj = parseYmd(ev.date || ymd(ui.date)) || day0(new Date());
+    const defaultDays = Array.isArray(ev.repeatDays) && ev.repeatDays.length
+      ? ev.repeatDays.slice()
+      : [isoDow(anchorDateObj)];
+
+    const data = {
+      id: ev.id || uid(),
+      title: ev.title || '',
+      date: ev.date || ymd(ui.date),
+      start: ev.start !== undefined ? ev.start : 9 * 60,
+      end: ev.end !== undefined ? ev.end : Math.min(1440, 9 * 60 + defDur),
+      color: (ev.color || state.lastColor || PALETTE[2].color).toLowerCase(),
+      note: ev.note || '',
+      repeat: ev.repeat || 'none',
+      repeatDays: defaultDays,
+      remindBefore: remVal
+    };
+
+    const DOW_OPTIONS = [
+      { d: 1, label: 'Пн' },
+      { d: 2, label: 'Вт' },
+      { d: 3, label: 'Ср' },
+      { d: 4, label: 'Чт' },
+      { d: 5, label: 'Пт' },
+      { d: 6, label: 'Сб' },
+      { d: 7, label: 'Вс' }
+    ];
+
+    const isCustomColor = !PALETTE.some(p => p.color.toLowerCase() === data.color);
+
+    showSheet(`
+      <div class="sheet-title">${isNew ? 'Новое событие' : 'Редактировать событие'}</div>
+      <div class="field"><div class="label">Название</div><input class="input" id="eTitle" value="${esc(data.title)}" placeholder="Встреча, тренировка, учёба..." /></div>
+      <div class="grid-2">
+        <div class="field"><div class="label">Дата</div><input class="input" type="date" id="eDate" value="${data.date}" /></div>
+        <div class="field"><div class="label">Повтор</div>
+          <select class="select" id="eRepeat">
+            <option value="none" ${data.repeat === 'none' ? 'selected' : ''}>Не повторять</option>
+            <option value="daily" ${data.repeat === 'daily' ? 'selected' : ''}>Ежедневно</option>
+            <option value="weekdays" ${data.repeat === 'weekdays' ? 'selected' : ''}>По дням недели</option>
+            <option value="weekly" ${data.repeat === 'weekly' ? 'selected' : ''}>Еженедельно</option>
+            <option value="monthly" ${data.repeat === 'monthly' ? 'selected' : ''}>Ежемесячно</option>
+          </select>
+        </div>
+      </div>
+      <div class="field" id="repeatDaysWrap" style="${data.repeat === 'weekdays' ? '' : 'display:none'}">
+        <div class="label">Дни повторения</div>
+        <div class="dow-picker" id="dowPicker">
+          ${DOW_OPTIONS.map(o => `<button type="button" class="dow-pill ${data.repeatDays.includes(o.d) ? 'on' : ''}" data-dow="${o.d}">${o.label}</button>`).join('')}
+        </div>
+      </div>
+      <label style="display:flex;align-items:center;gap:8px;font-size:14px">
+        <input type="checkbox" style="width:18px;height:18px;accent-color:var(--accent)" id="eNoTime" ${data.start == null ? 'checked' : ''} /> Без фиксированного времени
+      </label>
+      <div id="timedSection" style="${data.start == null ? 'display:none' : 'display:flex;flex-direction:column;gap:12px'}">
+        <div class="grid-2">
+          <div class="field"><div class="label">Начало</div><input class="input" type="time" id="eStart" value="${hm(data.start || 540)}" /></div>
+          <div class="field"><div class="label">Окончание</div><input class="input" type="time" id="eEnd" value="${hm(data.end || 600)}" /></div>
+        </div>
+        <div class="field">
+          <div class="label">🔔 Напоминание от бота</div>
+          <select class="select" id="eRemindPreset">
+            ${REMINDER_PRESETS.map(p => `<option value="${p.value}" ${initialPreset === p.value ? 'selected' : ''}>${p.label}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field" id="customRemWrap" style="${initialPreset === 'custom' ? '' : 'display:none'}">
+          <div class="label">За сколько минут до начала</div>
+          <input class="input" type="number" min="0" max="10080" step="1" id="eRemindCustom" value="${remVal !== null ? remVal : 20}" placeholder="Например: 20" />
+        </div>
+      </div>
+      <div class="field">
+        <div class="label">Цвет</div>
+        <div class="swatches" id="swatches">
+          ${PALETTE.map(p => `<div class="swatch ${p.color.toLowerCase() === data.color ? 'on' : ''}" data-c="${p.color.toLowerCase()}" style="background:${p.color}" title="${p.name}"></div>`).join('')}
+          <label class="color-picker-wrap ${isCustomColor ? 'on' : ''}" id="customColorWrap" style="--picked-color:${data.color}" title="Выбрать любой цвет">
+            <span class="color-picker-inner">+</span>
+            <input class="color-input-native" type="color" id="eCustomColor" value="${data.color}" />
+          </label>
+          <span class="color-hex-tag" id="colorHexTag">${data.color.toUpperCase()}</span>
+        </div>
+      </div>
+      <div class="field"><div class="label">Заметка</div><textarea class="textarea" rows="3" id="eNote" placeholder="Подробности...">${esc(data.note)}</textarea></div>
+      <div class="sheet-btns">
+        ${!isNew ? `<button class="btn btn-danger" id="eDel">Удалить</button>` : ''}
+        <button class="btn" id="eCancel">Отмена</button>
+        <button class="btn btn-primary" id="eSave">Сохранить</button>
+      </div>
+    `, el => {
+      const presetSel = el.querySelector('#eRemindPreset');
+      const customWrap = el.querySelector('#customRemWrap');
+      const customColorWrap = el.querySelector('#customColorWrap');
+      const customColorInput = el.querySelector('#eCustomColor');
+      const colorHexTag = el.querySelector('#colorHexTag');
+
+      const syncColorUI = hex => {
+        data.color = hex.toLowerCase();
+        colorHexTag.textContent = data.color.toUpperCase();
+        customColorInput.value = data.color;
+        customColorWrap.style.setProperty('--picked-color', data.color);
+        let matchedPreset = false;
+        el.querySelectorAll('.swatch').forEach(x => {
+          const isMatch = x.dataset.c === data.color;
+          x.classList.toggle('on', isMatch);
+          if (isMatch) matchedPreset = true;
+        });
+        customColorWrap.classList.toggle('on', !matchedPreset);
+      };
+
+      const repeatSel = el.querySelector('#eRepeat');
+      const repeatDaysWrap = el.querySelector('#repeatDaysWrap');
+      repeatSel.onchange = () => {
+        repeatDaysWrap.style.display = repeatSel.value === 'weekdays' ? 'flex' : 'none';
+      };
+      el.querySelectorAll('.dow-pill').forEach(btn => {
+        btn.onclick = () => {
+          const d = Number(btn.dataset.dow);
+          const idx = data.repeatDays.indexOf(d);
+          if (idx >= 0) {
+            if (data.repeatDays.length > 1) data.repeatDays.splice(idx, 1);
+          } else {
+            data.repeatDays.push(d);
+          }
+          btn.classList.toggle('on', data.repeatDays.includes(d));
+          hapticImpact('light');
+        };
+      });
+
+      el.querySelector('#eNoTime').onchange = e => {
+        el.querySelector('#timedSection').style.display = e.target.checked ? 'none' : 'flex';
+      };
+      presetSel.onchange = () => {
+        customWrap.style.display = presetSel.value === 'custom' ? 'flex' : 'none';
+      };
+      el.querySelectorAll('.swatch').forEach(s => {
+        s.onclick = () => syncColorUI(s.dataset.c);
+      });
+      customColorInput.oninput = e => syncColorUI(e.target.value);
+      customColorInput.onchange = e => syncColorUI(e.target.value);
+
+      el.querySelector('#eCancel').onclick = closeSheet;
+      if (!isNew) {
+        el.querySelector('#eDel').onclick = () => {
+          const master = state.events.find(x => x.id === data.id);
+          if (!master) { closeSheet(); render(); return; }
+
+          if (isRecurringEv(master)) {
+            openRecurringScopeModal(
+              'Удалить событие?',
+              'Только для этого события',
+              'Для всех повторений',
+              choice => {
+                if (!choice) return;
+                if (choice === 'single') {
+                  const ex = Array.isArray(master.exDates) ? master.exDates.slice() : [];
+                  if (!ex.includes(ev.date)) ex.push(ev.date);
+                  master.exDates = ex;
+                } else {
+                  state.events = state.events.filter(x => x.id !== data.id);
+                }
+                hapticNotify('success');
+                Storage.save(state);
+                render();
+              }
+            );
+            return;
+          }
+
+          state.events = state.events.filter(x => x.id !== data.id);
+          Storage.save(state); closeSheet(); render();
+        };
+      }
+      el.querySelector('#eSave').onclick = () => {
+        const noTime = el.querySelector('#eNoTime').checked;
+        const start = noTime ? null : parseHM(el.querySelector('#eStart').value);
+        const end = noTime ? null : parseHM(el.querySelector('#eEnd').value);
+        if (!noTime && end <= start) { alert('Окончание должно быть позже начала'); return; }
+
+        let remindBefore = null;
+        if (!noTime && presetSel.value !== 'none') {
+          if (presetSel.value === 'custom') {
+            const raw = parseInt(el.querySelector('#eRemindCustom').value, 10);
+            if (Number.isNaN(raw) || raw < 0) { alert('Укажите корректное количество минут'); return; }
+            remindBefore = raw;
+          } else {
+            remindBefore = parseInt(presetSel.value, 10);
+          }
+        }
+
+        const repeatMode = el.querySelector('#eRepeat').value;
+        const formValues = {
+          title: el.querySelector('#eTitle').value.trim() || '(без названия)',
+          date: el.querySelector('#eDate').value,
+          start, end,
+          color: data.color,
+          note: el.querySelector('#eNote').value.trim(),
+          repeat: repeatMode,
+          repeatDays: repeatMode === 'weekdays' ? data.repeatDays.slice().sort((a, b) => a - b) : undefined,
+          remindBefore
+        };
+
+        state.lastColor = formValues.color;
+        const idx = state.events.findIndex(x => x.id === data.id);
+        const master = idx >= 0 ? state.events[idx] : null;
+
+        if (master && isRecurringEv(master)) {
+          openRecurringScopeModal(
+            'Сохранить изменения?',
+            'Только для этого события',
+            'Для всех повторений',
+            choice => {
+              if (!choice) return;
+              if (choice === 'single') {
+                applySingleOccurrenceEdit(master, ev.date, formValues);
+              } else {
+                let updatedDate = master.date;
+                let updatedExDates = Array.isArray(master.exDates) ? master.exDates.slice() : undefined;
+                if (formValues.date && formValues.date !== ev.date) {
+                  const origD = parseYmd(ev.date);
+                  const newD = parseYmd(formValues.date);
+                  if (origD && newD) {
+                    const deltaDays = Math.round((newD - origD) / 86400000);
+                    updatedDate = shiftDateStr(master.date, deltaDays);
+                    if (updatedExDates) {
+                      updatedExDates = updatedExDates.map(d => shiftDateStr(d, deltaDays));
+                    }
+                  }
+                }
+                state.events[idx] = {
+                  ...master,
+                  ...formValues,
+                  id: master.id,
+                  date: updatedDate,
+                  exDates: updatedExDates
+                };
+              }
+              hapticNotify('success');
+              Storage.save(state);
+              render();
+            }
+          );
+          return;
+        }
+
+        const saved = {
+          id: data.id,
+          ...formValues
+        };
+        if (idx >= 0) state.events[idx] = saved; else state.events.push(saved);
+        Storage.save(state);
+        closeSheet();
+        render();
+      };
+    });
+  }
+
+  Storage.load().then(saved => {
+    if (saved) {
+      state = Object.assign(state, saved);
+      state.settings = { ...DEFAULT_SETTINGS, ...(saved.settings || {}) };
+    }
+    rolloverPastTasks();
+    syncRemindersWithBot(state.events);
+    render();
+  });
+})();
+</script>
+</body>
+</html>
